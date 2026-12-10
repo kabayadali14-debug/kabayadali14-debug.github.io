@@ -124,6 +124,9 @@ html{scroll-padding-top:72px;scroll-behavior:smooth}
 .sizes button{min-width:48px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
 .sizes button:hover{border-color:var(--ink)}
 .sizes button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sizes button:disabled{opacity:.4;text-decoration:line-through;cursor:not-allowed;border-style:dashed}
+.sizes button:disabled:hover{border-color:var(--line)}
+.soldnote{font-size:13px;color:var(--soft);margin:-6px 0 0}
 .hint{font-size:14px;color:#c0392b;min-height:20px;margin:-4px 0 0}
 .card .btn.wa{width:100%;margin-top:auto}
 </style>
@@ -308,6 +311,8 @@ const PRODUITS = [
    vues:[["Face","img/doudoune-face.jpg"],["Dos","img/doudoune-dos.jpg"]]}
 ];
 const TAILLES = ["S","M","L","XL","XXL"];
+// Tailles épuisées par article (à mettre à jour quand le stock change)
+const EPUISE = {"ensemble-noir":["XL"], "ensemble-nuage":["L","XL","XXL"], "doudoune":["S","XL"]};
 // =======================
 
 const $ = id => document.getElementById(id);
@@ -317,7 +322,7 @@ const waLink = txt => "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponen
 const byId = id => PRODUITS.find(p => p.id === id);
 const icon = document.querySelector(".float svg").outerHTML;
 let cart = [];
-try { cart = JSON.parse(localStorage.getItem("ip-cart") || "[]").filter(l => byId(l.id) && TAILLES.includes(l.t)); } catch (e) { cart = []; }
+try { cart = JSON.parse(localStorage.getItem("ip-cart") || "[]").filter(l => byId(l.id) && TAILLES.includes(l.t) && !(EPUISE[l.id]||[]).includes(l.t)); } catch (e) { cart = []; }
 const save = () => { try { localStorage.setItem("ip-cart", JSON.stringify(cart)); } catch (e) {} };
 
 $("grid").innerHTML = PRODUITS.map(p => `
@@ -329,7 +334,8 @@ $("grid").innerHTML = PRODUITS.map(p => `
     <div class="info">
       <div class="row"><div><h3>${esc(p.nom)}</h3><div class="kind">${esc(p.type)}</div></div><div class="price">${eur(p.prix)}</div></div>
       <p class="desc">${esc(p.desc)}</p>
-      <fieldset class="sizes"><legend>Taille</legend>${TAILLES.map(t=>`<button type="button" data-size="${t}" aria-pressed="false">${t}</button>`).join("")}</fieldset>
+      <fieldset class="sizes"><legend>Taille</legend>${TAILLES.map(t=>{const ko=(EPUISE[p.id]||[]).includes(t);return `<button type="button" data-size="${t}" aria-pressed="false"${ko?` disabled aria-label="${t}, épuisé" title="Épuisé"`:""}>${t}</button>`}).join("")}</fieldset>
+      ${(EPUISE[p.id]||[]).length ? `<p class="soldnote">Épuisé : ${EPUISE[p.id].join(", ")}</p>` : ""}
       <p class="hint" aria-live="polite"></p>
       <button class="btn wa js-add" type="button" data-id="${esc(p.id)}">Ajouter au panier</button>
     </div>
@@ -361,12 +367,12 @@ $("grid").addEventListener("click", e => {
   const sb = e.target.closest(".sb");
   if (sb) { const tr = card.querySelector(".track"); tr.scrollBy({left:(sb.classList.contains("next") ? 1 : -1) * tr.clientWidth, behavior:"smooth"}); return; }
   const hint = card.querySelector(".hint");
-  const s = e.target.closest(".sizes button");
+  const s = e.target.closest(".sizes button:not(:disabled)");
   if (s) { for (const b of card.querySelectorAll(".sizes button")) b.setAttribute("aria-pressed", b === s); hint.textContent = ""; return; }
   const add = e.target.closest(".js-add");
   if (add) {
     const sel = card.querySelector('.sizes [aria-pressed="true"]');
-    if (!sel) { hint.textContent = "Choisis d'abord ta taille."; card.querySelector(".sizes button").focus(); return; }
+    if (!sel) { hint.textContent = "Choisis d'abord ta taille."; card.querySelector(".sizes button:not(:disabled)").focus(); return; }
     const line = cart.find(l => l.id === add.dataset.id && l.t === sel.dataset.size);
     if (line) line.q++; else cart.push({id:add.dataset.id, t:sel.dataset.size, q:1});
     save(); render(); toast(byId(add.dataset.id).nom + " (" + sel.dataset.size + ") ajouté au panier");
